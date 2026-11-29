@@ -1,58 +1,68 @@
-"""Datos de prueba de SynHub (usuarios, grupos, invitaciones, tareas y entregas), cargados solo por la API REST.
+"""Datos de prueba de SynHub para una demo en vivo, cargados solo por la API REST.
 
 Con el backend levantado (por ejemplo `.\\scripts\\run-backend.ps1`):
 
     python scripts/seed-data.py [URL_BASE]      # por defecto http://localhost:8080/api/v1
 
-Es idempotente: reutiliza usuarios, grupos, membresías y tareas que ya existen (las tareas se buscan por título
-dentro del grupo). Todos los usuarios usan la contraseña PASSWORD. Solo usa la biblioteca estándar.
+Pensado para un entorno vacío (por ejemplo producción): crea usuarios nuevos y no toca datos ajenos. Si un nombre de
+usuario o correo ya existe y no entra con la contraseña de la demo, se detiene en lugar de reutilizarlo. Volver a
+correrlo es seguro: reutiliza lo que creó una corrida anterior (las tareas se buscan por título dentro del grupo).
+Solo usa la biblioteca estándar.
 
-Usuarios (L = líder, M = miembro). Si `alexiel` no existe, se crea con PASSWORD:
+    python scripts/seed-data.py https://<dominio>/api/v1      # contra producción
 
-    usuario          Desarrollo  Marketing  Diseño UX  Soporte  Finanzas  RRHH  Operaciones
-    alexiel               M          M          L         L        M        M       L      -> líder y miembro, 7 grupos
-    maria.lopez           L          M          -         M        L        -       -      -> líder y miembro
-    carlos.ruiz           -          L          -         -        -        L       -      -> solo líder
-    lucia.torres          M          -          M         M        -        M       M      -> solo miembro
-    diego.paredes         M          -          M         M        M        -       -      -> solo miembro
-    sofia.vega            -          M          M         M        -        M       M      -> solo miembro
+Imágenes sin derechos: avatares de DiceBear, estilo Notionists (CC0 1.0, dominio público), y fotos de grupo de Unsplash
+(licencia Unsplash: uso libre, también comercial, sin atribución obligatoria).
 
-Tareas: cada grupo trae tareas en todos los estados para probar el tablero y las validaciones:
+Usuarios: todos con la contraseña  demo1234  (solo minúsculas y números, fácil de escribir a mano).
 
-    progress      En progreso (sin más)             hold        En espera
-    completed     Completada por el líder, sin entrega   submitted   Completada por la entrega PENDING (para validar)
-    approved      Entrega aprobada -> DONE          rejected    Entrega rechazada -> vuelve a En progreso
-    modification  En espera + solicitud de modificación PENDING (el líder la edita o la deniega)
-    modification_denied  Solicitud de modificación denegada -> vuelve a En progreso
-    expired       Fecha límite pasada: el planificador del backend la vence en <= 60 s y crea su request EXPIRED
-                  (el líder solo puede reanudarla con una nueva fecha: en Validaciones o al mover la tarea en el tablero)
+    usuario   nombre            Desarrollo Web   Marketing Digital
+    ana       Ana Torres        LÍDER            miembro          -> lidera un grupo y es integrante del otro
+    bruno     Bruno Díaz        -                LÍDER
+    carla     Carla Ríos        miembro          -
+    diego     Diego Paredes     miembro          -
+    elena     Elena Castro      miembro          -
+    fabio     Fabio Salas       miembro          -
+    gina      Gina Vargas       -                miembro
+    hugo      Hugo Medina       -                miembro
+    ines      Inés Rojas        -                miembro
+    jorge     Jorge Campos      -                miembro
 
-    rejected_approved  Entrega rechazada (reagendado +1), reentregada y aprobada -> DONE
-    rejected_twice     Rechazada dos veces (reagendados +2) y aprobada a la tercera -> DONE
+Cada grupo tiene 4 integrantes sin contar a su líder (Marketing Digital suma además a `ana`).
 
-"Soporte Técnico" tiene 24 tareas para probar la paginación (20 por página). Además deja invitaciones pendientes.
+Invitaciones pendientes (para aceptar o rechazar en vivo):  gina -> Desarrollo Web,  carla -> Marketing Digital.
 
-Métricas (US-012, US-021): cada grupo trae además un historial de tareas terminadas, reagendadas y vencidas
-(HISTORY_TASKS). Como la API cierra esas tareas segundos después de crearlas, el "cierre promedio" saldría en 0 días:
-el último paso (seed_metrics_history) retrocede por SQL (`psql`, credenciales DATABASE_* del entorno o del `.env` de la
-raíz) la creación y el tiempo activo de las tareas DONE/COMPLETED y vencidas. Cada integrante tiene un ritmo distinto
-(MEMBER_PACE) para que la vista de productividad individual compare perfiles:
+Estados de las tareas (cada grupo los trae todos):
 
-    lucia.torres  rápida, sin vencidas      diego.paredes  lento, reagenda y vence
-    sofia.vega    media                     alexiel / maria.lopez  medios, con algún reagendado
+    progress      En progreso: el integrante puede entregarla o pedir una modificación en vivo
+    hold          En espera (el líder la reanuda)
+    completed     Completada por el líder, sin entrega
+    submitted     Entrega PENDING -> aparece en Validaciones (aprobar / rechazar)
+    approved      Entrega aprobada -> DONE           rejected   Entrega rechazada -> vuelve a En progreso (+1 reagendado)
+    modification  Solicitud de modificación PENDING (tarea en espera): el líder la edita o la deniega en Validaciones
+    modification_denied  Modificación denegada -> vuelve a En progreso
+    expired       Fecha límite pasada: el planificador la vence en <= 60 s y crea su aviso EXPIRED en Validaciones
+                  (el líder la reanuda con una nueva fecha)
+    rejected_approved / rejected_twice   Rechazada una o dos veces y aprobada después -> DONE (historial)
 
-Si no hay `psql`, el paso se salta y lo avisa: el resto de los datos queda igual.
+Validaciones activas al terminar (y tras <= 60 s, las vencidas):
+    Desarrollo Web (ana):      2 entregas, 1 modificación, 3 vencidas
+    Marketing Digital (bruno): 2 entregas (una de ana), 1 modificación, 2 vencidas
 
-Planes (suscripciones): primero se suben a PRO/ULTRA para poder cargar todos los grupos y, al final, `alexiel` baja a
-Gratis (2 grupos activos) conservando Diseño UX y Soporte Técnico: **Operaciones queda bloqueado** (solo lectura) con sus
-tareas, para probar el bloqueo, "Activar grupo" y la pantalla "Mi plan".
+Fechas límite: se cuentan desde DEMO_AT (exposición: 2 de diciembre de 2026, 21:00 de Lima), no desde la corrida.
+Las tareas "expired" quedan vencidas antes de la demo y las que "vencen hoy" vencen 2-3 h después de las 21:00. Si se
+corre el mismo día, conviene hacerlo antes de la hora de inicio para que ninguna fecha "futura" ya esté vencida.
 
-    usuario          plan final   grupos liderados
-    alexiel          Gratis       3 (Operaciones bloqueado)
-    maria.lopez      Pro          2 activos
-    carlos.ruiz      Gratis       2 activos (en su límite)
-    diego.paredes    Ultra        ninguno (sin límite)
-    lucia.torres, sofia.vega      Gratis, sin grupos liderados
+"Desarrollo Web" tiene 21 tareas para mostrar la paginación del tablero (20 por página). Una tarea sin clasificación en
+cada grupo permite mostrar la clasificación con IA al editarla.
+
+Métricas: el último paso (seed_metrics_history) retrocede por SQL (`psql`, credenciales DATABASE_* del entorno o del
+`.env` de la raíz) la creación y el tiempo activo de las tareas cerradas y vencidas, para que el "cierre promedio" no
+salga en 0 días. Cada integrante tiene un ritmo distinto (MEMBER_PACE) para comparar perfiles en la productividad
+individual. Si no hay `psql`, el paso se salta y lo avisa.
+
+Planes: ambos líderes quedan en Gratis (2 grupos activos). Para mostrar el límite del plan en vivo, `ana` crea dos
+grupos más: el tercero pide subir de plan (pantalla "Mi plan").
 """
 import glob
 import http.cookiejar
@@ -69,155 +79,104 @@ from datetime import datetime, timedelta, timezone
 sys.stdout.reconfigure(encoding='utf-8')
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8080/api/v1'
-PASSWORD = 'hola1234'
+PASSWORD = 'demo1234'
 
-NEW_USERS = [
-    ('alexiel', 'Alexiel', 'Demo'),  # si ya existe, se reutiliza (con la contraseña PASSWORD)
-    ('maria.lopez', 'María', 'López'),
-    ('carlos.ruiz', 'Carlos', 'Ruiz'),
-    ('lucia.torres', 'Lucía', 'Torres'),
-    ('diego.paredes', 'Diego', 'Paredes'),
-    ('sofia.vega', 'Sofía', 'Vega'),
+# Hora de la exposición (Lima, UTC-5). Las fechas límite de TASKS se cuentan desde aquí, así el script puede correrse
+# días antes: lo que deba estar vencido lo vence el planificador antes de la demo y lo que "vence hoy" vence en la noche.
+# Si esa hora ya pasó, se cuenta desde el momento en que se corre.
+DEMO_AT = datetime(2026, 12, 2, 21, 0, tzinfo=timezone(timedelta(hours=-5)))
+
+USERS = [
+    ('ana', 'Ana', 'Torres'),
+    ('bruno', 'Bruno', 'Díaz'),
+    ('carla', 'Carla', 'Ríos'),
+    ('diego', 'Diego', 'Paredes'),
+    ('elena', 'Elena', 'Castro'),
+    ('fabio', 'Fabio', 'Salas'),
+    ('gina', 'Gina', 'Vargas'),
+    ('hugo', 'Hugo', 'Medina'),
+    ('ines', 'Inés', 'Rojas'),
+    ('jorge', 'Jorge', 'Campos'),
 ]
 
-# Plan con el que se carga cada usuario que lidera grupos (el resto queda en Gratis) y el plan final.
-PLANS_WHILE_SEEDING = {'alexiel': 'PRO', 'maria.lopez': 'PRO', 'carlos.ruiz': 'FREE', 'diego.paredes': 'ULTRA'}
-# Al terminar, `alexiel` baja a Gratis conservando estos grupos: el que sobra queda bloqueado.
-ALEXIEL_KEEPS = ['Diseño UX', 'Soporte Técnico']
 
-# (nombre, descripción, líder, miembros)
+def avatar_url(username):
+    """Avatar ilustrado de DiceBear, estilo Notionists (CC0 1.0, dominio público): siempre el mismo para cada usuario."""
+    return f'https://api.dicebear.com/9.x/notionists/svg?seed=synhub-{username}'
+
+
+# Fotos de Unsplash (licencia Unsplash: uso libre, también comercial, sin atribución obligatoria).
+UNSPLASH = 'https://images.unsplash.com/photo-{}?auto=format&fit=crop&w=900&q=80'
+
+# (nombre, descripción, líder, miembros, imagen)
 GROUPS = [
     ('Desarrollo Web', 'Equipo del portal web: frontend, backend y despliegue.',
-     'maria.lopez', ['alexiel', 'lucia.torres', 'diego.paredes']),
+     'ana', ['carla', 'diego', 'elena', 'fabio'],
+     UNSPLASH.format('1498050108023-c5249f4df085')),  # laptop con código, Christopher Gower
     ('Marketing Digital', 'Campañas, redes sociales y analítica de la marca.',
-     'carlos.ruiz', ['maria.lopez', 'alexiel', 'sofia.vega']),
-    ('Diseño UX', 'Investigación de usuarios, prototipos y sistema de diseño.',
-     'alexiel', ['sofia.vega', 'diego.paredes', 'lucia.torres']),
-    ('Soporte Técnico', 'Atención de tickets e incidencias de clientes.',
-     'alexiel', ['maria.lopez', 'lucia.torres', 'diego.paredes', 'sofia.vega']),
-    ('Finanzas', 'Contabilidad, conciliaciones y presupuesto.',
-     'maria.lopez', ['alexiel', 'diego.paredes']),
-    ('Recursos Humanos', 'Selección, onboarding y clima laboral.',
-     'carlos.ruiz', ['lucia.torres', 'sofia.vega', 'alexiel']),
-    ('Operaciones', 'Inventario, logística y auditoría de procesos.',
-     'alexiel', ['sofia.vega', 'lucia.torres']),
+     'bruno', ['gina', 'hugo', 'ines', 'jorge', 'ana'],
+     UNSPLASH.format('1533750349088-cd871a92f312')),  # "Marketing Strategy", Campaign Creators
 ]
 
-# Invitaciones pendientes: (grupo, quién invita, a quién). Siguen sin aceptar para poder probar aceptar y rechazar.
+# Invitaciones pendientes: (grupo, quién invita, a quién).
 INVITATIONS = [
-    ('Finanzas', 'maria.lopez', 'lucia.torres'),
-    ('Finanzas', 'maria.lopez', 'sofia.vega'),
-    ('Operaciones', 'alexiel', 'carlos.ruiz'),
-    ('Operaciones', 'alexiel', 'maria.lopez'),
-    ('Recursos Humanos', 'carlos.ruiz', 'diego.paredes'),
+    ('Desarrollo Web', 'ana', 'gina'),
+    ('Marketing Digital', 'bruno', 'carla'),
 ]
 
 # (título, descripción, asignado, horas hasta el vencimiento, clasificación, estado)
 # clasificación = (dificultad, contexto, urgencia, etiquetas) o None
 TASKS = {
     'Desarrollo Web': [
-        ('Maquetar página de inicio', 'Landing con hero, beneficios y llamada a la acción.', 'lucia.torres', 72, (2, 'FRONTEND', 'MEDIUM', 'UI, Landing'), 'progress'),
-        ('Endpoint de autenticación', 'Inicio de sesión con cookie HttpOnly y refresco.', 'diego.paredes', 48, (4, 'BACKEND', 'HIGH', 'API, Seguridad'), 'submitted'),
-        ('Migración de esquema', 'Agregar columnas de auditoría con Flyway.', 'alexiel', 120, (3, 'DATABASE', 'MEDIUM', 'Flyway'), 'hold'),
-        ('Configurar pipeline CI', 'Compilar, probar y publicar en cada merge.', 'lucia.torres', 24, (3, 'CLOUD', 'HIGH', 'CI/CD'), 'completed'),
-        ('Pruebas de regresión', 'Suite E2E de los flujos críticos.', 'diego.paredes', 96, (2, 'QA', 'LOW', 'Testing'), 'approved'),
-        ('Refactor del carrito', 'Separar la lógica de precios del controlador.', 'alexiel', 60, (4, 'BACKEND', 'MEDIUM', 'Refactor'), 'rejected'),
-        ('Documentar la API', 'Describir los endpoints públicos en Swagger.', 'lucia.torres', -48, (1, 'DOCS', 'LOW', 'Docs'), 'expired'),
-        ('Optimizar consultas lentas', 'Revisar los índices de las tablas más grandes.', 'diego.paredes', 30, None, 'modification'),
-        ('Internacionalizar textos', 'Extraer los textos a archivos de idioma.', 'lucia.torres', 84, (3, 'FRONTEND', 'LOW', 'i18n'), 'modification_denied'),
+        # Tareas activas
+        ('Maquetar página de inicio', 'Landing con hero, beneficios y llamada a la acción.', 'carla', 72, (2, 'FRONTEND', 'MEDIUM', 'UI, Landing'), 'progress'),
+        ('Formulario de registro', 'Validaciones en vivo y mensajes de error claros.', 'carla', 96, (2, 'FRONTEND', 'LOW', 'UI, Formularios'), 'progress'),
+        ('Endpoint de autenticación', 'Inicio de sesión con cookie HttpOnly y refresco.', 'diego', 48, (4, 'BACKEND', 'HIGH', 'API, Seguridad'), 'submitted'),
+        ('Pruebas de regresión', 'Suite E2E de los flujos críticos.', 'elena', 60, (2, 'QA', 'MEDIUM', 'Testing'), 'submitted'),
+        ('Optimizar consultas lentas', 'Revisar los índices de las tablas más grandes.', 'fabio', 30, None, 'modification'),
+        ('Migración de esquema', 'Agregar columnas de auditoría con Flyway.', 'diego', 120, (3, 'DATABASE', 'MEDIUM', 'Flyway'), 'hold'),
+        ('Configurar pipeline CI', 'Compilar, probar y publicar en cada merge.', 'elena', 24, (3, 'CLOUD', 'HIGH', 'CI/CD'), 'completed'),
+        ('Refactor del carrito', 'Separar la lógica de precios del controlador.', 'fabio', 80, (4, 'BACKEND', 'MEDIUM', 'Refactor'), 'rejected'),
+        ('Internacionalizar textos', 'Extraer los textos a archivos de idioma.', 'carla', 84, (3, 'FRONTEND', 'LOW', 'i18n'), 'modification_denied'),
+        ('Documentar la API', 'Describir los endpoints públicos en Swagger.', 'elena', -48, (1, 'DOCS', 'LOW', 'Docs'), 'expired'),
+        ('Revisar logs de producción', 'Buscar errores 500 de las últimas 24 horas.', 'fabio', 3, (2, 'CLOUD', 'HIGH', 'Monitoreo'), 'progress'),
+        # Historial (métricas)
+        ('Diseñar esquema de base de datos', 'Modelo entidad-relación del portal.', 'diego', 200, (4, 'DATABASE', 'HIGH', 'Modelado'), 'rejected_twice'),
+        ('Configurar entorno de staging', 'Servidor de pruebas con datos anonimizados.', 'elena', 220, (3, 'CLOUD', 'MEDIUM', 'DevOps'), 'approved'),
+        ('Formulario de contacto', 'Validaciones y envío por correo.', 'carla', 180, (1, 'FRONTEND', 'LOW', 'UI'), 'approved'),
+        ('Integrar pasarela de pagos', 'Cobros con tarjeta y webhooks de confirmación.', 'fabio', 260, (5, 'BACKEND', 'HIGH', 'Pagos'), 'rejected_approved'),
+        ('Corregir bugs del sprint 3', 'Cerrar los bugs abiertos del último sprint.', 'carla', 150, (2, 'QA', 'MEDIUM', 'Bugs'), 'approved'),
+        ('Guía de estilos CSS', 'Variables, espaciados y convenciones de clases.', 'elena', 170, (2, 'DOCS', 'LOW', 'CSS'), 'approved'),
+        ('Pruebas de carga', 'Simular 500 usuarios concurrentes en el checkout.', 'diego', 190, (3, 'QA', 'MEDIUM', 'Rendimiento'), 'approved'),
+        ('Configurar dominio y SSL', 'DNS, certificado y redirección a HTTPS.', 'fabio', 140, (2, 'CLOUD', 'MEDIUM', 'Infraestructura'), 'approved'),
+        ('Página de preguntas frecuentes', 'Sección FAQ con buscador.', 'diego', -72, (1, 'FRONTEND', 'LOW', 'Contenido'), 'expired'),
+        ('Auditoría de rendimiento', 'Lighthouse y tiempos de respuesta de la API.', 'fabio', -30, (3, 'QA', 'MEDIUM', 'Rendimiento'), 'expired'),
     ],
     'Marketing Digital': [
-        ('Calendario de contenidos', 'Plan editorial del mes para todas las redes.', 'maria.lopez', 72, (2, 'GENERAL', 'LOW', 'Planificación'), 'progress'),
-        ('Campaña de lanzamiento', 'Piezas gráficas y textos del lanzamiento.', 'sofia.vega', 48, (3, 'DESIGN', 'HIGH', 'Campaña, Diseño'), 'submitted'),
-        ('Informe de analítica', 'Resumen de métricas de tráfico y conversión.', 'alexiel', 96, (3, 'DATABASE', 'MEDIUM', 'Analítica'), 'hold'),
-        ('Publicaciones de redes', 'Programar las publicaciones de hoy.', 'maria.lopez', 1, (1, 'GENERAL', 'HIGH', 'Social'), 'progress'),
-        ('Guía de estilo de marca', 'Tono de voz, colores y tipografías.', 'sofia.vega', 120, (2, 'DOCS', 'LOW', 'Guía estilo, Documentación'), 'approved'),
-    ],
-    'Diseño UX': [
-        ('Prototipo de alta fidelidad', 'Pantallas clave del flujo de registro.', 'sofia.vega', 96, (4, 'DESIGN', 'HIGH', 'Figma, Prototipo'), 'progress'),
-        ('Entrevistas a usuarios', 'Cinco entrevistas con el público objetivo.', 'diego.paredes', 72, (2, 'GENERAL', 'MEDIUM', 'Research'), 'submitted'),
-        ('Sistema de diseño', 'Componentes base, tokens y documentación.', 'lucia.torres', 144, (5, 'DESIGN', 'MEDIUM', 'Componentes'), 'hold'),
-        ('Revisión de accesibilidad', 'Contraste, foco y lectores de pantalla.', 'sofia.vega', -24, (3, 'QA', 'HIGH', 'WCAG'), 'expired'),
-    ],
-    'Finanzas': [
-        ('Cierre contable mensual', 'Cuadrar libros y emitir el balance.', 'alexiel', 72, (3, 'GENERAL', 'HIGH', 'Contabilidad'), 'submitted'),
-        ('Conciliación bancaria', 'Cruzar movimientos con los extractos.', 'diego.paredes', 48, (2, 'DATABASE', 'MEDIUM', 'Finanzas'), 'progress'),
-        ('Presupuesto 2027', 'Proyección de ingresos y gastos por área.', 'alexiel', 240, (5, 'GENERAL', 'MEDIUM', 'Planificación'), 'hold'),
-    ],
-    'Recursos Humanos': [
-        ('Onboarding de nuevos ingresos', 'Kit de bienvenida y accesos.', 'lucia.torres', 72, (2, 'DOCS', 'MEDIUM', 'RRHH'), 'approved'),
-        ('Evaluación de desempeño', 'Formularios y calendario de entrevistas.', 'sofia.vega', 120, (3, 'GENERAL', 'LOW', 'Evaluación'), 'progress'),
-        ('Encuesta de clima laboral', 'Diseñar, enviar y tabular la encuesta.', 'alexiel', 48, (2, 'GENERAL', 'MEDIUM', 'Encuesta'), 'modification'),
-    ],
-    'Operaciones': [
-        ('Inventario trimestral', 'Conteo físico y ajuste de existencias.', 'sofia.vega', 96, (3, 'GENERAL', 'MEDIUM', 'Inventario'), 'progress'),
-        ('Auditoría de procesos', 'Levantar y revisar los procesos de bodega.', 'lucia.torres', 72, (2, 'QA', 'LOW', 'Auditoría'), 'completed'),
-        # Con entrega y modificación pendientes: al final el grupo queda bloqueado y se ven sin acciones.
-        ('Conteo de bodega norte', 'Contar y registrar las existencias de la bodega norte.', 'sofia.vega', 60, (2, 'GENERAL', 'MEDIUM', 'Inventario'), 'submitted'),
-        ('Reubicar estantes', 'Reorganizar los estantes por rotación.', 'lucia.torres', 96, (3, 'GENERAL', 'LOW', 'Logística'), 'modification'),
+        # Tareas activas
+        ('Calendario de contenidos', 'Plan editorial del mes para todas las redes.', 'ana', 72, (2, 'GENERAL', 'LOW', 'Planificación'), 'progress'),
+        ('Informe de analítica', 'Resumen de métricas de tráfico y conversión.', 'ana', 96, (3, 'DATABASE', 'MEDIUM', 'Analítica'), 'submitted'),
+        ('Campaña de lanzamiento', 'Piezas gráficas y textos del lanzamiento.', 'gina', 48, (3, 'DESIGN', 'HIGH', 'Campaña, Diseño'), 'submitted'),
+        ('Publicaciones de redes', 'Programar las publicaciones de hoy.', 'hugo', 2, (1, 'GENERAL', 'HIGH', 'Social'), 'progress'),
+        ('Estrategia de influencers', 'Seleccionar perfiles y proponer colaboraciones.', 'ines', 72, None, 'progress'),
+        ('Video promocional', 'Guion y edición de un video de 30 segundos.', 'jorge', 90, (4, 'DESIGN', 'HIGH', 'Video'), 'modification'),
+        ('Encuesta a clientes', 'Medir satisfacción con el nuevo servicio.', 'hugo', 100, (2, 'GENERAL', 'MEDIUM', 'Encuesta'), 'hold'),
+        ('Newsletter mensual', 'Novedades del mes y promociones.', 'gina', 60, (2, 'DESIGN', 'MEDIUM', 'Email'), 'rejected'),
+        ('Guía de estilo de marca', 'Tono de voz, colores y tipografías.', 'ines', 120, (2, 'DOCS', 'LOW', 'Marca'), 'approved'),
+        ('Landing de campaña', 'Página de captación para la campaña de verano.', 'jorge', -24, (3, 'FRONTEND', 'HIGH', 'Landing'), 'expired'),
+        # Historial (métricas)
+        ('Campaña de email', 'Secuencia de bienvenida para nuevos suscriptores.', 'gina', 200, (2, 'DESIGN', 'MEDIUM', 'Email'), 'approved'),
+        ('Reporte trimestral de marca', 'Alcance, interacción y sentimiento del trimestre.', 'ana', 240, (3, 'GENERAL', 'MEDIUM', 'Reporte'), 'rejected_approved'),
+        ('SEO on-page', 'Títulos, metadescripciones y enlaces internos.', 'ines', 170, (2, 'FRONTEND', 'LOW', 'SEO'), 'approved'),
+        ('Banners para redes', 'Set de banners para Facebook e Instagram.', 'hugo', 210, (2, 'DESIGN', 'MEDIUM', 'Diseño'), 'rejected_twice'),
+        ('Brief para la agencia', 'Objetivos, público y entregables de la campaña.', 'ines', 160, (1, 'DOCS', 'MEDIUM', 'Agencia'), 'approved'),
+        ('Concurso en Instagram', 'Bases, premios y publicación del concurso.', 'jorge', -60, (2, 'GENERAL', 'MEDIUM', 'Social'), 'expired'),
     ],
 }
-
-# Para probar la paginación: 24 tickets con estados variados.
-_SUPPORT_ASSIGNEES = ['maria.lopez', 'lucia.torres', 'diego.paredes', 'sofia.vega']
-TASKS['Soporte Técnico'] = [
-    (f'Ticket #{i:02d}: incidencia de cliente', f'Atender y cerrar la incidencia {i}.',
-     _SUPPORT_ASSIGNEES[i % 4], 6 * i, (1 + i % 5, ['BACKEND', 'FRONTEND', 'DATABASE', 'QA'][i % 4], ['LOW', 'MEDIUM', 'HIGH'][i % 3], 'Soporte'),
-     'submitted' if i % 10 == 0 else 'hold' if i % 6 == 0 else 'progress')
-    for i in range(1, 25)
-]
-
-# Historial para las métricas: tareas cerradas (con su entrega aprobada), reagendadas y vencidas.
-# Mismo formato que TASKS; se agregan al final de cada grupo.
-HISTORY_TASKS = {
-    'Desarrollo Web': [
-        ('Diseñar esquema de base de datos', 'Modelo entidad-relación del portal.', 'diego.paredes', 200, (4, 'DATABASE', 'HIGH', 'Modelado'), 'rejected_twice'),
-        ('Configurar entorno de staging', 'Servidor de pruebas con datos anonimizados.', 'lucia.torres', 220, (3, 'CLOUD', 'MEDIUM', 'DevOps'), 'approved'),
-        ('Formulario de contacto', 'Validaciones y envío por correo.', 'lucia.torres', 180, (1, 'FRONTEND', 'LOW', 'UI'), 'approved'),
-        ('Integrar pasarela de pagos', 'Cobros con tarjeta y webhooks de confirmación.', 'alexiel', 260, (5, 'BACKEND', 'HIGH', 'Pagos'), 'rejected_approved'),
-        ('Corregir bugs del sprint 3', 'Cerrar los bugs abiertos del último sprint.', 'alexiel', 150, (2, 'QA', 'MEDIUM', 'Bugs'), 'approved'),
-        ('Página de preguntas frecuentes', 'Sección FAQ con buscador.', 'diego.paredes', -72, (1, 'FRONTEND', 'LOW', 'Contenido'), 'expired'),
-        ('Auditoría de rendimiento', 'Lighthouse y tiempos de respuesta de la API.', 'diego.paredes', -30, (3, 'QA', 'MEDIUM', 'Rendimiento'), 'expired'),
-    ],
-    'Marketing Digital': [
-        ('Campaña de email', 'Secuencia de bienvenida para nuevos suscriptores.', 'sofia.vega', 200, (2, 'DESIGN', 'MEDIUM', 'Email'), 'approved'),
-        ('Reporte trimestral de marca', 'Alcance, interacción y sentimiento del trimestre.', 'alexiel', 240, (3, 'GENERAL', 'MEDIUM', 'Reporte'), 'rejected_approved'),
-        ('SEO on-page', 'Títulos, metadescripciones y enlaces internos.', 'maria.lopez', 170, (2, 'FRONTEND', 'LOW', 'SEO'), 'approved'),
-        ('Video promocional', 'Guion y edición de un video de 30 segundos.', 'sofia.vega', -96, (4, 'DESIGN', 'HIGH', 'Video'), 'expired'),
-    ],
-    'Diseño UX': [
-        ('Mapa de empatía', 'Síntesis de las entrevistas por perfil.', 'sofia.vega', 190, (2, 'DESIGN', 'MEDIUM', 'Research'), 'approved'),
-        ('Wireframes del checkout', 'Flujo de pago en baja fidelidad.', 'lucia.torres', 210, (3, 'DESIGN', 'HIGH', 'Wireframes'), 'rejected_approved'),
-        ('Guía de iconografía', 'Estilo, grilla y exportación de íconos.', 'diego.paredes', 230, (2, 'DESIGN', 'LOW', 'Íconos'), 'approved'),
-        ('Test de usabilidad', 'Sesiones moderadas con cinco usuarios.', 'lucia.torres', 160, (3, 'QA', 'MEDIUM', 'Usabilidad'), 'approved'),
-        ('Benchmark de competidores', 'Comparar los flujos de registro de tres competidores.', 'diego.paredes', -50, (2, 'GENERAL', 'LOW', 'Research'), 'expired'),
-    ],
-    'Soporte Técnico': [
-        (f'Ticket cerrado #{i:02d}', f'Incidencia {i} resuelta y confirmada por el cliente.',
-         _SUPPORT_ASSIGNEES[i % 4], 150 + 10 * i, (1 + i % 3, 'BACKEND', 'MEDIUM', 'Soporte'),
-         'rejected_approved' if i % 3 == 0 else 'approved')
-        for i in range(1, 7)
-    ] + [
-        ('Ticket vencido: caída del correo', 'El cliente reporta que no recibe correos.', 'diego.paredes', -20, (3, 'CLOUD', 'HIGH', 'Soporte'), 'expired'),
-        ('Ticket vencido: factura duplicada', 'Revisar el doble cobro reportado.', 'sofia.vega', -60, (2, 'DATABASE', 'MEDIUM', 'Soporte'), 'expired'),
-    ],
-    'Finanzas': [
-        ('Reporte de flujo de caja', 'Entradas y salidas del mes anterior.', 'diego.paredes', 200, (3, 'GENERAL', 'MEDIUM', 'Reporte'), 'rejected_approved'),
-        ('Pago a proveedores', 'Programar los pagos de la quincena.', 'alexiel', 160, (1, 'GENERAL', 'HIGH', 'Pagos'), 'approved'),
-        ('Declaración de impuestos', 'Preparar y presentar la declaración mensual.', 'diego.paredes', -40, (4, 'GENERAL', 'HIGH', 'Impuestos'), 'expired'),
-    ],
-    'Recursos Humanos': [
-        ('Publicar vacantes', 'Avisos en portales de empleo y LinkedIn.', 'sofia.vega', 180, (1, 'GENERAL', 'MEDIUM', 'Selección'), 'approved'),
-        ('Plan de capacitación', 'Cursos del semestre por área.', 'lucia.torres', 220, (3, 'DOCS', 'LOW', 'Capacitación'), 'approved'),
-        ('Actualizar reglamento interno', 'Incorporar la política de trabajo remoto.', 'alexiel', -36, (2, 'DOCS', 'MEDIUM', 'Políticas'), 'expired'),
-    ],
-}
-for _group, _tasks in HISTORY_TASKS.items():
-    TASKS[_group] = TASKS[_group] + _tasks
 
 # Ritmo de cada integrante (multiplica los días activos de sus tareas cerradas): menor es más rápido.
-MEMBER_PACE = {'lucia.torres': 0.6, 'alexiel': 0.9, 'sofia.vega': 1.0, 'carlos.ruiz': 1.0,
-               'maria.lopez': 1.1, 'diego.paredes': 1.6}
+MEMBER_PACE = {'carla': 0.6, 'ines': 0.7, 'gina': 0.8, 'elena': 0.9, 'ana': 1.0, 'bruno': 1.0,
+               'jorge': 1.1, 'fabio': 1.2, 'hugo': 1.4, 'diego': 1.6}
 
 
 class Client:
@@ -266,16 +225,25 @@ def ok(status):
     return status in (200, 201, 204)
 
 
+def leader_of(clients, group_name):
+    return clients[next(g[2] for g in GROUPS if g[0] == group_name)]
+
+
 def seed_users(clients):
-    for username, name, surname in NEW_USERS:
+    for username, name, surname in USERS:
         c = Client(username)
         status, body = c.call('POST', '/authentication/sign-up', {
             'username': username, 'name': name, 'surname': surname,
-            'email': f'{username}@synhub.test', 'password': PASSWORD})
+            'email': f'{username}@synhub.test', 'password': PASSWORD, 'imgUrl': avatar_url(username)})
         if ok(status):
             print(f'usuario creado:    {username}')
         elif status == 409:
-            print(f'usuario ya existe: {username}')
+            # Solo se reutiliza si es de una corrida anterior de este script (entra con PASSWORD); si el usuario o el
+            # correo son de otra persona, el script se detiene sin tocar nada para no mezclar datos.
+            if c.call('POST', '/authentication/sign-in', {'username': username, 'password': PASSWORD})[0] != 200:
+                sys.exit(f'El usuario o el correo de "{username}" ya existen y no son de la demo: no se reutilizan. '
+                         'Cambia los nombres de USERS y vuelve a correr el script.')
+            print(f'usuario ya existe: {username} (de una corrida anterior de la demo)')
         else:
             sys.exit(f'Registro de {username} falló: {status} {body}')
         clients[username] = c
@@ -283,42 +251,16 @@ def seed_users(clients):
         c.sign_in()
 
 
-def seed_plans(clients):
-    """Sube de plan a quien lidere más grupos que los del plan Gratis y activa los grupos que hubieran quedado bloqueados
-    (una corrida anterior deja uno bloqueado): así se pueden cargar tareas y miembros en todos."""
-    for username, plan in PLANS_WHILE_SEEDING.items():
-        status, body = clients[username].call('PUT', '/subscriptions/me', {'plan': plan})
-        if not ok(status):
-            sys.exit(f'Cambiar el plan de {username} a {plan} falló: {status} {body}')
-        print(f'plan:              {username} -> {plan}')
-    for username in PLANS_WHILE_SEEDING:
-        c = clients[username]
-        _, led = c.call('GET', '/groups/user/role?groupRole=GROUP_LEADER')
-        for group in led or []:
-            if group.get('locked'):
-                status, body = c.call('POST', f'/groups/{group["id"]}/activate')
-                print(f'  grupo activado:  {group["name"]}' if ok(status) else f'  ! no se pudo activar {group["name"]}: {status} {body}')
-
-
-def finish_plans(clients, groups):
-    """`alexiel` baja a Gratis conservando dos grupos: el tercero (Operaciones) queda bloqueado."""
-    keep = [groups[name]['id'] for name in ALEXIEL_KEEPS]
-    status, body = clients['alexiel'].call('PUT', '/subscriptions/me', {'plan': 'FREE', 'activeGroupIds': keep})
-    if not ok(status):
-        sys.exit(f'Bajar a alexiel al plan Gratis falló: {status} {body}')
-    print(f'plan:              alexiel -> FREE (activos: {", ".join(ALEXIEL_KEEPS)})')
-
-
 def seed_groups(clients):
     groups = {}
-    for name, description, leader, members in GROUPS:
+    for name, description, leader, members, img_url in GROUPS:
         lc = clients[leader]
         _, led = lc.call('GET', '/groups/user/role?groupRole=GROUP_LEADER')
         group = next((g for g in (led or []) if g['name'] == name), None)
         if group:
             print(f'grupo ya existe:   {name} (líder {leader})')
         else:
-            status, group = lc.call('POST', '/groups', {'name': name, 'description': description})
+            status, group = lc.call('POST', '/groups', {'name': name, 'description': description, 'imgUrl': img_url})
             if not ok(status):
                 sys.exit(f'Crear grupo {name} falló: {status} {group}')
             print(f'grupo creado:      {name} (líder {leader}, código {group["code"]})')
@@ -368,7 +310,7 @@ def apply_state(clients, leader, assignee, task, state):
     elif state in ('modification', 'modification_denied'):
         # El backend deja la tarea en espera (su reloj se detiene) hasta que el líder la edite o la deniegue.
         status, req = member.call('POST', '/requests',
-                                  {'taskId': tid, 'description': 'Necesito ajustar el alcance de la tarea.', 'requestType': 'MODIFICATION'})
+                                  {'taskId': tid, 'description': 'Necesito más tiempo: el alcance creció.', 'requestType': 'MODIFICATION'})
         if not ok(status):
             print(f'  ! modificación de "{task["title"]}": {status} {req}')
             return
@@ -378,39 +320,18 @@ def apply_state(clients, leader, assignee, task, state):
                 print(f'  ! denegar la modificación de "{task["title"]}": {status} {body}')
 
 
-def normalize_modification(clients, leader, assignee, task):
-    """Deja la tarea de estado `modification` como hoy la deja el backend: en espera con una solicitud pendiente.
-
-    Una corrida anterior (antes de que la solicitud pusiera la tarea en espera) pudo dejar la solicitud pendiente con la
-    tarea en progreso o completada: se deniega, se devuelve la tarea a En progreso y se vuelve a pedir la modificación."""
-    tid = task['id']
-    _, reqs = leader.call('GET', f'/requests/task?taskId={tid}')
-    pending = [r for r in reqs or [] if r['requestType'] == 'MODIFICATION' and r['requestStatus'] == 'PENDING']
-    _, current = leader.call('GET', f'/tasks/{tid}')
-    if pending and current['status'] == 'ON_HOLD':
-        return
-    for r in pending:
-        leader.call('PUT', f'/requests/{r["id"]}/status/REJECTED')
-        print(f'  ~ solicitud pendiente de "{task["title"]}" denegada (estaba inconsistente)')
-    if current['status'] != 'IN_PROGRESS':
-        leader.call('PUT', f'/tasks/{tid}/status?status=IN_PROGRESS')
-    apply_state(clients, leader, assignee, task, 'modification')
-
-
 def seed_tasks(clients, groups):
-    now = datetime.now(timezone.utc)
+    now = max(datetime.now(timezone.utc), DEMO_AT)
     for group_name, tasks in TASKS.items():
         group = groups[group_name]
-        leader = clients[next(g[2] for g in GROUPS if g[0] == group_name)]
+        leader = leader_of(clients, group_name)
         _, existing = leader.call('GET', f'/tasks/group/{group["id"]}')
         known = {t['title']: t for t in (existing or [])}
         created = 0
         for title, description, assignee, hours, cls, state in tasks:
             if title in known:
-                if state == 'modification':
-                    normalize_modification(clients, leader, assignee, known[title])
                 # Reintento: si le faltó su entrega o solicitud (p. ej. una corrida anterior falló), se completa.
-                elif state in REQUEST_STATES:
+                if state in REQUEST_STATES:
                     _, reqs = leader.call('GET', f'/requests/task?taskId={known[title]["id"]}')
                     if not reqs:
                         apply_state(clients, leader, assignee, known[title], state)
@@ -457,10 +378,11 @@ def find_psql():
     return candidates[-1] if candidates else None
 
 
-def seed_metrics_history():
+def seed_metrics_history(groups):
     """Retrocede en el tiempo las tareas cerradas y vencidas para que las métricas de plazos tengan valores reales.
 
-    Solo toca filas que aún no se retrocedieron (tiempo activo < 1 h o creadas después de su fecha límite): es idempotente.
+    Solo toca las tareas de los grupos de la demo (nunca las de otros usuarios de la base) y solo las filas que aún no se
+    retrocedieron (tiempo activo < 1 h o creadas después de su fecha límite): es idempotente.
     - DONE/COMPLETED: días activos = (dificultad * 0.9 + id % 4 * 0.4) * ritmo del integrante; cerradas hace 1-9 días.
     - Fecha límite pasada: creadas 3-7 días antes de vencer. Si ya están EXPIRED, el tiempo activo cubre hasta la fecha
       límite; si el planificador aún no las venció, su reloj arranca en la creación y él lo cierra al vencerlas."""
@@ -469,6 +391,9 @@ def seed_metrics_history():
         print('\n! Historial de métricas omitido: no se encontró psql o DATABASE_URL no es de PostgreSQL.')
         return
     pace = ', '.join(f"('{u}', {p})" for u, p in MEMBER_PACE.items())
+    group_ids = ', '.join(str(int(g['id'])) for g in groups.values())
+    # Solo las tareas de los grupos de la demo.
+    demo = f'profile_id in (select id from group_profiles where group_id in ({group_ids}))'
     sql = f"""
 with pace(username, factor) as (values {pace}),
 closed as (
@@ -479,7 +404,7 @@ closed as (
     join group_profiles gp on gp.id = t.profile_id
     join users u on u.id = gp.user_id
     left join pace on pace.username = u.username
-    where t.status in ('DONE', 'COMPLETED') and t.time_passed < 3600000)
+    where gp.group_id in ({group_ids}) and t.status in ('DONE', 'COMPLETED') and t.time_passed < 3600000)
 update tasks t
 set time_passed = (c.active_days * 86400000)::bigint,
     created_at  = now() - make_interval(secs => (c.active_days + c.closed_days_ago) * 86400),
@@ -488,19 +413,19 @@ from closed c where c.id = t.id;
 
 update tasks
 set created_at = due_date - make_interval(days => 3 + (id % 5)::int)
-where due_date < now() and created_at > due_date;
+where {demo} and due_date < now() and created_at > due_date;
 
 update tasks
 set time_passed = extract(epoch from (due_date - created_at))::bigint * 1000
-where status = 'EXPIRED' and time_passed < 3600000;
+where {demo} and status = 'EXPIRED' and time_passed < 3600000;
 
 update tasks
 set active_since = created_at
-where status = 'IN_PROGRESS' and due_date < now() and active_since > due_date;
+where {demo} and status = 'IN_PROGRESS' and due_date < now() and active_since > due_date;
 
 select count(*) filter (where status in ('DONE', 'COMPLETED')) || ' cerradas, '
        || count(*) filter (where due_date < now() and status <> 'DONE') || ' vencidas o por vencer'
-from tasks where deleted_at is null;
+from tasks where deleted_at is null and {demo};
 """
     env = dict(os.environ, PGPASSWORD=db['password'], PGCLIENTENCODING='UTF8', LC_MESSAGES='C')
     result = subprocess.run(
@@ -513,62 +438,42 @@ from tasks where deleted_at is null;
     print(f'\nhistorial de métricas: {result.stdout.strip()} (base {db["db"]})')
 
 
-def metrics_summary(clients, groups):
-    print('\nMétricas por grupo (lo que ve el líder en el detalle del grupo):')
-    for name, group in groups.items():
-        leader = clients[next(g[2] for g in GROUPS if g[0] == name)]
-        _, avg = leader.call('GET', f'/metrics/groups/{group["id"]}/avg-completion-time')
-        _, overview = leader.call('GET', f'/metrics/groups/{group["id"]}/overview')
-        _, resched = leader.call('GET', f'/metrics/groups/{group["id"]}/rescheduled')
-        if not isinstance(avg, dict) or not isinstance(overview, dict):
-            print(f'  {name:18} (sin acceso: {avg})')
-            continue
-        total = overview.get('value', 0)
-        expired = overview.get('details', {}).get('EXPIRED', 0)
-        print(f'  {name:18} cierre promedio {avg["value"]:4.1f} d · terminadas {avg["details"].get("completedTasks", 0):2}'
-              f' · vencidas {expired}/{total} ({(expired / total * 100) if total else 0:.0f} %)'
-              f' · reagendados {resched.get("value", 0) if isinstance(resched, dict) else "?"}')
-
-
 def summary(clients, groups):
     print('\nResumen por usuario:')
     for username, c in clients.items():
         _, led = c.call('GET', '/groups/user/role?groupRole=GROUP_LEADER')
         _, mem = c.call('GET', '/groups/user/role?groupRole=GROUP_MEMBER')
         _, plan = c.call('GET', '/subscriptions/me')
-        locked = [g['name'] for g in led or [] if g.get('locked')]
-        print(f'  {username:14} plan {plan["planName"]:6} líder de {[g["name"] for g in led or []]}'
-              f'  miembro de {[g["name"] for g in mem or []]}' + (f'  BLOQUEADOS: {locked}' if locked else ''))
+        plan_name = plan.get('planName', '?') if isinstance(plan, dict) else '?'
+        print(f'  {username:6} plan {plan_name:6} líder de {[g["name"] for g in led or []]}'
+              f'  miembro de {[g["name"] for g in mem or []]}')
     print('\nTareas por grupo y estado:')
     for name, group in groups.items():
-        leader = clients[next(g[2] for g in GROUPS if g[0] == name)]
-        _, tasks = leader.call('GET', f'/tasks/group/{group["id"]}')
+        _, tasks = leader_of(clients, name).call('GET', f'/tasks/group/{group["id"]}')
         counts = {}
         for t in tasks or []:
             counts[t['status']] = counts.get(t['status'], 0) + 1
         print(f'  {name:18} {len(tasks or []):2} tareas  {counts}')
-    print('\nSolicitudes pendientes por grupo (lo que ve el líder en Validaciones):')
+    print('\nValidaciones pendientes por grupo (bandeja del líder):')
     for name, group in groups.items():
-        leader = clients[next(g[2] for g in GROUPS if g[0] == name)]
-        _, pending = leader.call('GET', f'/requests/group?groupId={group["id"]}&status=PENDING')
+        _, pending = leader_of(clients, name).call('GET', f'/requests/group?groupId={group["id"]}&status=PENDING')
         counts = {}
         for r in pending or []:
             counts[r['requestType']] = counts.get(r['requestType'], 0) + 1
         print(f'  {name:18} {counts or "-"}')
-    print('\nLas tareas "expired" pasan a EXPIRED en <= 60 s (planificador del backend).')
+    print('\nLas tareas vencidas pasan a EXPIRED (y aparecen en Validaciones) en <= 60 s: lo hace el planificador.')
+    print(f'\nCredenciales: usuarios {", ".join(u[0] for u in USERS)}  ·  contraseña {PASSWORD}')
+    print('  líder de Desarrollo Web y miembro de Marketing Digital: ana  ·  líder de Marketing Digital: bruno')
 
 
 def main():
     clients = {}
     seed_users(clients)
-    seed_plans(clients)
     groups = seed_groups(clients)
     seed_invitations(clients, groups)
     seed_tasks(clients, groups)
-    seed_metrics_history()
-    finish_plans(clients, groups)
+    seed_metrics_history(groups)
     summary(clients, groups)
-    metrics_summary(clients, groups)
 
 
 main()
