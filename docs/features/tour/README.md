@@ -17,3 +17,5 @@ Ninguna. El video y el póster son archivos estáticos de `frontend/public/recor
 ## Propiedad
 
 Es una feature **solo de frontend**. Los capítulos describen pantallas de las demás features: si una de esas pantallas cambia mucho, hay que volver a grabar el video y actualizar los tiempos en `tour-chapter.ts`.
+
+Para regrabarlo: `scripts/recorrido/record.js` (instrucciones en su cabecera).
