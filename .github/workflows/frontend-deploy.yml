@@ -51,5 +51,5 @@ jobs:
       - run: aws s3 sync site "s3://$BUCKET" --delete
       - name: Invalidar CloudFront si está encendido
         run: |
-          id=$(aws cloudfront list-distributions --query "DistributionList.Items[?Origins.Items[0].DomainName=='$BUCKET.s3.$AWS_REGION.amazonaws.com'].Id | [0]" --output text 2>/dev/null || true)
+          id=$(aws cloudfront list-distributions --query "DistributionList.Items[?Origins.Items[?DomainName=='$BUCKET.s3.$AWS_REGION.amazonaws.com']].Id | [0]" --output text 2>/dev/null || true)
           if [ -n "$id" ] && [ "$id" != "None" ]; then aws cloudfront create-invalidation --distribution-id "$id" --paths '/*'; else echo "CloudFront apagado: archivos subidos a S3."; fi
